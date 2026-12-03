@@ -6,31 +6,31 @@ const extractData = (body: string) => {
   const root = $.root();
   return root
     .find(".card.entity-card.entity-card-list.cf")
-    .map(function() {
+    .map(function(this: any) {
       // @ts-ignore
       const thisElement = $(this);
       const image = thisElement
         .find(".thumbnail-img")
-        .attr("data-src")
-        .replace("215_290", "300_424");
+        .attr("src");
 
-      const link =
-        "http://www.allocine.fr" +
-        new Buffer(
-          thisElement
-            .find(".meta-title-link")
-            .attr("class")
-            .split(" ")[0]
-            .replace(/ACr/g, ""),
-          "base64"
-        ).toString("ascii");
-      const title = thisElement.find(".meta-title-link").text();
-      const year = thisElement
+      const metaTitleLink = thisElement.find(".meta-title-link");
+      const linkClass = metaTitleLink.attr("class");
+      const firstClass = linkClass ? linkClass.split(" ")[0] : "";
+      const decodedLink = firstClass ? Buffer.from(firstClass.replace(/ACr/g, ""), "base64").toString("ascii") : "";
+
+      const link = "http://www.allocine.fr" + decodedLink;
+      const title = metaTitleLink.text();
+      let year = thisElement
         .find(".meta-body-info")
         .text()
         .trim()
         .split("/")[0]
+        .trim()
+        .replace(/\s+/g, " ")
+        .replace(/\|$/, "")
         .trim();
+      const yearMatch = year.match(/\b(19|20)\d{2}\b/);
+      year = yearMatch ? yearMatch[0] : year;
 
       const id = link.match(
         /(\/film\/fichefilm_gen_cfilm|\/series\/ficheserie_gen_cserie)=(.*).html/
@@ -65,21 +65,24 @@ export const getTvShowFromSearch = (
 };
 
 export const getMovie = (id: string) => {
-  return fetch(`http://www.allocine.fr/film/fichefilm_gen_cfilm=${id}.html`)
+  return fetch(`https://www.allocine.fr/film/fichefilm_gen_cfilm=${id}.html`)
     .then(response => response.text())
     .then(async body => {
       const $ = cheerio.load(body);
       const root = $.root();
       const title = root
-        .find(".titlebar-title")
+        .find(".titlebar-title.titlebar-title-xl")
         .first()
-        .text();
-      const year = root
-        .find(".date")
+        .text()
+        .trim();
+      const dateText = root
+        .find(".meta-body-info .date")
         .text()
         .trim()
         .replace(/\n/g, "")
-        .split(" ")[2];
+        .replace(/\s+/g, " ");
+      const yearMatch = dateText.match(/\b(19|20)\d{2}\b/);
+      const year = yearMatch ? yearMatch[0] : dateText;
       const synopsis = root
         .find(".content-txt")
         .first()
@@ -88,21 +91,20 @@ export const getMovie = (id: string) => {
 
       const image = root
         .find(".thumbnail-img")
-        .attr("src")
-        .replace("215_290", "300_424");
+        .attr("src");
 
-      const tmp = root
-        .find(".meta-body-info")
-        .text()
-        .trim()
-        .split("/");
-      const genres = tmp[tmp.length - 1].split(",").map(g => g.trim());
+      const genres = root
+        .find(".meta-body-info .dark-grey-link")
+        .map(function(this: any) {
+          return $(this).text().trim();
+        })
+        .get();
       // year, image, link
       return {
         code: id,
         genres,
         image,
-        link: `http://www.allocine.fr/film/fichefilm_gen_cfilm=${id}.html`,
+        link: `https://www.allocine.fr/film/fichefilm_gen_cfilm=${id}.html`,
         synopsis,
         title,
         year

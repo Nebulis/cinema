@@ -58,25 +58,26 @@ router.get("/movie/:id", (req, res) => {
 
 router.get("/serie/:id", (req, res) => {
   return fetch(
-    `https://www.allocine.fr/rechercher/series/?q=${req.params.id}`
+    `https://www.allocine.fr/series/ficheserie_gen_cserie=${req.params.id}.html`
   )
     .then(response => response.text())
     .then(async body => {
       const $ = cheerio.load(body);
       const root = $.root();
       const title = root
-        .find(".titlebar-title")
+        .find(".titlebar-title.titlebar-title-xl")
         .first()
-        .text();
-      const yearTmp = root
+        .text()
+        .trim();
+      // Series page has year directly in meta-body-info text, not in .date element
+      const metaText = root
         .find(".meta-body-info")
         .text()
-        .split("/")[0]
         .trim()
-        .replace(/\n/g, ""); // there is \n after first date sometimes ...
-      const year = yearTmp.startsWith("Depuis")
-        ? yearTmp.split(" ")[1] // if depuis a, return a
-        : yearTmp.split("-")[0].trim(); // if a-b, return a
+        .replace(/\n/g, "")
+        .replace(/\s+/g, " ");
+      const yearMatch = metaText.match(/\b(19|20)\d{2}\b/);
+      const year = yearMatch ? yearMatch[0] : "";
 
       const synopsis = root
         .find(".content-txt")
@@ -86,21 +87,20 @@ router.get("/serie/:id", (req, res) => {
 
       const image = root
         .find(".thumbnail-img")
-        .attr("src")
-        .replace("215_290", "300_424");
+        .attr("src");
 
-      const tmp = root
-        .find(".meta-body-info")
-        .text()
-        .trim()
-        .split("/");
-      const genres = tmp[tmp.length - 1].split(",").map(g => g.trim());
+      const genres = root
+        .find(".meta-body-info .dark-grey-link")
+        .map(function(this: any) {
+          return $(this).text().trim();
+        })
+        .get();
       // year, image, link
       return {
         code: req.params.id,
         genres,
         image,
-        link: `http://www.allocine.fr/series/ficheserie_gen_cserie=${
+        link: `https://www.allocine.fr/series/ficheserie_gen_cserie=${
           req.params.id
         }.html`,
         synopsis,
@@ -151,33 +151,38 @@ const mapGenres = {
 const getAllocineMovie = async (id: string) => {
   console.log("Fetch movie with id", id);
   console.time(`fetch${id}`);
-  return fetch(`https://www.allocine.fr/rechercher/movie/?q=${id}`)
+  return fetch(`https://www.allocine.fr/film/fichefilm_gen_cfilm=${id}.html`)
     .then(response => response.text())
     .then(async body => {
       console.timeEnd(`fetch${id}`);
       console.time("parse");
       const $ = cheerio.load(body);
       const root = $.root();
-      const productionYear = root
-        .find(".meta-body-item .date")
+      const dateText = root
+        .find(".meta-body-info .date")
         .text()
         .trim()
         .replace(/\n/g, "")
-        .split(" ")[2];
+        .replace(/\s+/g, " ");
+      // Extract year from "21 juillet 2010" format
+      const yearMatch = dateText.match(/\b(19|20)\d{2}\b/);
+      const productionYear = yearMatch ? yearMatch[0] : null;
       const poster = root.find(".thumbnail-img").attr("src");
       const title = root
-        .find(".titlebar-title")
+        .find(".titlebar-title.titlebar-title-xl")
         .first()
-        .text();
-      const tmp = root
-        .find(".meta-body-info")
         .text()
-        .replace(/\n/g, "")
-        .split("/");
-      const genres = tmp[tmp.length - 1].split(",").map(g => g.trim());
+        .trim();
+      const genres = root
+        .find(".meta-body-info .dark-grey-link")
+        .map(function(this: any) {
+          return $(this).text().trim();
+        })
+        .get();
       console.log(genres);
       const synopsis = root
-        .find("#synopsis-details .content-txt")
+        .find(".content-txt")
+        .first()
         .text()
         .trim();
       console.timeEnd("parse");
@@ -188,7 +193,7 @@ const getAllocineMovie = async (id: string) => {
         poster: {
           href: poster
         },
-        productionYear: productionYear && parseInt(productionYear, 10),
+        productionYear: productionYear ? parseInt(productionYear, 10) : undefined,
         synopsis,
         title
       };
