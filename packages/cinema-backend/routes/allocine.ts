@@ -58,7 +58,7 @@ router.get("/movie/:id", (req, res) => {
 
 router.get("/serie/:id", (req, res) => {
   return fetch(
-    `http://www.allocine.fr/series/ficheserie_gen_cserie=${req.params.id}.html`
+    `https://www.allocine.fr/rechercher/series/?q=${req.params.id}`
   )
     .then(response => response.text())
     .then(async body => {
@@ -151,7 +151,7 @@ const mapGenres = {
 const getAllocineMovie = async (id: string) => {
   console.log("Fetch movie with id", id);
   console.time(`fetch${id}`);
-  return fetch(`http://www.allocine.fr/film/fichefilm_gen_cfilm=${id}.html`)
+  return fetch(`https://www.allocine.fr/rechercher/movie/?q=${id}`)
     .then(response => response.text())
     .then(async body => {
       console.timeEnd(`fetch${id}`);
